@@ -1,0 +1,509 @@
+{
+  "info": {
+    "name": "autoscript-be",
+    "description": "API collection for the autoscript-be NestJS service.\n\nAll responses use a consistent envelope:\n- Success: `{ \"success\": true, \"data\": ... }`\n- Error:   `{ \"success\": false, \"statusCode\", \"message\", \"error\", \"path\", \"timestamp\" }`\n\nUsage:\n1. Set the `baseUrl` collection variable (defaults to http://localhost:3000).\n2. Run `Auth > Sign In` as an ADMIN — the access token is captured automatically into `accessToken`.\n3. Run `Jobs > Create Job` (ADMIN) to capture a `jobId`.\n4. Run `Jobs > List Jobs` to page through the jobs.\n\nRole rules:\n- ADMIN: create jobs.\n- Any authenticated user (ADMIN | REPORTER | EDITOR): list jobs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "jobId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "reporterId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "editorId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "App",
+      "item": [
+        {
+          "name": "Hello",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            },
+            "description": "Root endpoint returning a hello message."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Returns overall service health. 200 when all checks pass, 503 otherwise. Includes a per-service breakdown (e.g. database connectivity and response time)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign In",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const data = body && body.data;",
+                  "if (data && data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', data.accessToken);",
+                  "  console.log('accessToken saved to collection variable');",
+                  "}",
+                  "",
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('response envelope is successful', function () {",
+                  "  pm.expect(body).to.have.property('success', true);",
+                  "  pm.expect(data).to.have.property('accessToken');",
+                  "  pm.expect(data).to.have.property('profile');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@autoscript.io\",\n  \"password\": \"admin123\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/sign-in",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "sign-in"]
+            },
+            "description": "Authenticates with email and password. On success returns `{ success: true, data: { accessToken, profile } }`. The test script stores `data.accessToken` into the collection variable so protected requests work automatically.\n\nDefaults match the admin seed (admin@autoscript.io / admin123). Use court@autoscript.io / court123 to sign in as a REPORTER."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "description": "Returns the authenticated user's profile (id, name, email, location, city, availability, role, timestamps). Requires a valid Bearer access token (captured by Sign In). 401 if missing/invalid/expired, 404 if the user no longer exists."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Reporters",
+      "item": [
+        {
+          "name": "Get Available Reporters",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const list = body && body.data;",
+                  "if (Array.isArray(list) && list.length > 0) {",
+                  "  pm.collectionVariables.set('reporterId', list[0].id);",
+                  "  console.log('reporterId saved: ' + list[0].id);",
+                  "}",
+                  "",
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('returns available reporters', function () {",
+                  "  pm.expect(body).to.have.property('success', true);",
+                  "  pm.expect(list).to.be.an('array');",
+                  "  list.forEach(function (u) {",
+                  "    pm.expect(u.role).to.eql('REPORTER');",
+                  "    pm.expect(u.availability).to.eql('AVAILABLE');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reporter?location=PHYSICAL",
+              "host": ["{{baseUrl}}"],
+              "path": ["reporter"],
+              "query": [
+                {
+                  "key": "location",
+                  "value": "PHYSICAL",
+                  "description": "Optional filter: PHYSICAL | REMOTE"
+                }
+              ]
+            },
+            "description": "ADMIN only. Returns all users with role REPORTER and availability AVAILABLE (for assignment dropdowns), ordered by name. Password is never included.\n\nQuery params:\n- `location` (optional): PHYSICAL | REMOTE — filters reporters by their location.\n\nThe test script captures the first id into `reporterId`. 403 if signed in as a non-ADMIN."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Editors",
+      "item": [
+        {
+          "name": "Get Available Editors",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const list = body && body.data;",
+                  "if (Array.isArray(list) && list.length > 0) {",
+                  "  pm.collectionVariables.set('editorId', list[0].id);",
+                  "  console.log('editorId saved: ' + list[0].id);",
+                  "}",
+                  "",
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('returns available editors', function () {",
+                  "  pm.expect(body).to.have.property('success', true);",
+                  "  pm.expect(list).to.be.an('array');",
+                  "  list.forEach(function (u) {",
+                  "    pm.expect(u.role).to.eql('EDITOR');",
+                  "    pm.expect(u.availability).to.eql('AVAILABLE');",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/editor?location=REMOTE",
+              "host": ["{{baseUrl}}"],
+              "path": ["editor"],
+              "query": [
+                {
+                  "key": "location",
+                  "value": "REMOTE",
+                  "description": "Optional filter: PHYSICAL | REMOTE"
+                }
+              ]
+            },
+            "description": "ADMIN only. Returns all users with role EDITOR and availability AVAILABLE (for assignment dropdowns), ordered by name. Password is never included.\n\nQuery params:\n- `location` (optional): PHYSICAL | REMOTE — filters editors by their location.\n\nThe test script captures the first id into `editorId`. 403 if signed in as a non-ADMIN."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "item": [
+        {
+          "name": "Create Job",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const data = body && body.data;",
+                  "if (data && data.id) {",
+                  "  pm.collectionVariables.set('jobId', data.id);",
+                  "  console.log('jobId saved: ' + data.id);",
+                  "}",
+                  "",
+                  "pm.test('status is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('job created', function () {",
+                  "  pm.expect(body).to.have.property('success', true);",
+                  "  pm.expect(data).to.have.property('id');",
+                  "  pm.expect(data).to.have.property('caseName');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caseName\": \"State v. Doe\",\n  \"duration\": 60,\n  \"location\": \"PHYSICAL\",\n  \"city\": \"Jakarta\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/jobs",
+              "host": ["{{baseUrl}}"],
+              "path": ["jobs"]
+            },
+            "description": "ADMIN only. Creates a job; `createdBy` is taken from the authenticated user. \n\nFields:\n- `caseName` (required)\n- `duration` (required): positive integer (minutes)\n- `location` (optional): PHYSICAL | REMOTE (defaults to PHYSICAL)\n- `city` (optional)\n\nReporter/editor assignment is done via the dedicated assign endpoints. The test script captures the new job id into `jobId`. 403 if signed in as a non-ADMIN."
+          },
+          "response": []
+        },
+        {
+          "name": "List Jobs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const data = body && body.data;",
+                  "",
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('returns a paginated list of jobs', function () {",
+                  "  pm.expect(body).to.have.property('success', true);",
+                  "  pm.expect(data).to.be.an('array');",
+                  "  pm.expect(body).to.have.property('meta');",
+                  "  pm.expect(body.meta).to.have.all.keys('total', 'page', 'limit', 'totalPages');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/jobs?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["jobs"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Any authenticated user. Returns jobs ordered newest-first, paginated.\n\nQuery params:\n- `page` (optional, default 1, min 1)\n- `limit` (optional, default 10, min 1, max 100)\n\nResponse is `{ success: true, data: Job[], meta: { total, page, limit, totalPages } }`."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Job",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"caseName\": \"State v. Doe (amended)\",\n  \"duration\": 90,\n  \"location\": \"REMOTE\",\n  \"city\": \"Bandung\",\n  \"status\": \"TRANSCRIBED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["jobs", "{{jobId}}"]
+            },
+            "description": "ADMIN only. Partially updates job `{{jobId}}`. All fields are optional; send only what you want to change.\n\nFields:\n- `caseName`: non-empty string\n- `duration`: positive integer (minutes)\n- `location`: PHYSICAL | REMOTE\n- `city`: non-empty string\n- `status`: NEW | ASSIGNED | TRANSCRIBED | REVIEWED | COMPLETED\n\nResponses: 200 with the updated job; 404 if the job does not exist; 403 if signed in as a non-ADMIN."
+          },
+          "response": []
+        },
+        {
+          "name": "Assign Reporter",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"REPORTER\",\n  \"userId\": \"{{reporterId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}/assign",
+              "host": ["{{baseUrl}}"],
+              "path": ["jobs", "{{jobId}}", "assign"]
+            },
+            "description": "ADMIN only. Assigns a user to job `{{jobId}}` via `{ role, userId }`.\n\nWith `role: REPORTER` the user is set as the job's reporter and the job status is moved to ASSIGNED. The target user must actually have the REPORTER role.\n\nResponses: 200 with the updated job; 404 if the job or user does not exist; 400 if `role` is not REPORTER/EDITOR or the user does not have that role; 403 if signed in as a non-ADMIN."
+          },
+          "response": []
+        },
+        {
+          "name": "Assign Editor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"EDITOR\",\n  \"userId\": \"{{editorId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/jobs/{{jobId}}/assign",
+              "host": ["{{baseUrl}}"],
+              "path": ["jobs", "{{jobId}}", "assign"]
+            },
+            "description": "ADMIN only. Assigns a user to job `{{jobId}}` via `{ role, userId }`.\n\nWith `role: EDITOR` the user is set as the job's editor. The target user must actually have the EDITOR role.\n\nResponses: 200 with the updated job; 404 if the job or user does not exist; 400 if `role` is not REPORTER/EDITOR or the user does not have that role; 403 if signed in as a non-ADMIN."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Assignments",
+      "item": [
+        {
+          "name": "Get My Assignments",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const list = body && body.data;",
+                  "",
+                  "pm.test('status is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('returns the current user assignments', function () {",
+                  "  pm.expect(body).to.have.property('success', true);",
+                  "  pm.expect(list).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assignment",
+              "host": ["{{baseUrl}}"],
+              "path": ["assignment"]
+            },
+            "description": "Any authenticated user. Returns the jobs where the current user is the reporter or the editor, ordered newest-first (each job includes the reporter/editor name). Sign in as court@autoscript.io to see a reporter's assignments. 401 if not authenticated."
+          },
+          "response": []
+        },
+        {
+          "name": "Finish Assignment",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/assignment/{{jobId}}/finish",
+              "host": ["{{baseUrl}}"],
+              "path": ["assignment", "{{jobId}}", "finish"]
+            },
+            "description": "Authenticated REPORTER or EDITOR. Marks the current user's work on job `{{jobId}}` as finished, advancing the job status based on the caller's role:\n- REPORTER → TRANSCRIBED\n- EDITOR → REVIEWED\n\nThe caller must be the user actually assigned to that role on the job.\n\nResponses: 201 with the updated job; 404 if the job does not exist; 403 if the caller is not the assigned reporter/editor; 400 if the caller's role is neither REPORTER nor EDITOR; 401 if not authenticated."
+          },
+          "response": []
+        },
+        {
+          "name": "Overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/overview",
+              "host": ["{{baseUrl}}"],
+              "path": ["overview"]
+            },
+            "description": "Authenticated user. Earnings overview for the current user, computed from their COMPLETED jobs.\n\nPayout per task:\n- REPORTER: 2000 IDR × duration (minutes)\n- EDITOR: flat 50000 IDR\n\nResponse `data`: `{ role, completedCount, totalPayout, tasks: [{ id, caseName, duration, status, payout }] }`. ADMIN (or any non reporter/editor) gets zero counts and an empty list. 401 if not authenticated."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

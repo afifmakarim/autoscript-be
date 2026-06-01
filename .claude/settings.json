@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(echo \"TSC EXIT: $?\")",
+      "Bash(node -e \"JSON.parse\\(require\\('fs'\\).readFileSync\\('postman/autoscript-be.postman_collection.json','utf8'\\)\\); console.log\\('postman valid JSON'\\)\")"
+    ]
+  }
+}

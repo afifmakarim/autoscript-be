@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "tasks" ADD COLUMN "duration" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "tasks" ALTER COLUMN "duration" DROP DEFAULT;

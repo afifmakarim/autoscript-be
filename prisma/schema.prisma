@@ -1,0 +1,81 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  REPORTER
+  EDITOR
+}
+
+enum JobStatus {
+  NEW
+  ASSIGNED
+  TRANSCRIBED
+  REVIEWED
+  COMPLETED
+}
+
+enum Location {
+  PHYSICAL
+  REMOTE
+}
+
+enum Availability {
+  AVAILABLE
+  BUSY
+  UNAVAILABLE
+}
+
+model User {
+  id           String       @id @default(cuid())
+  name         String
+  email        String       @unique
+  password     String
+  location     Location
+  city         String?
+  availability Availability @default(AVAILABLE)
+  role         Role         @default(REPORTER)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  reporterJobs Job[] @relation("Reporter")
+  editorJobs   Job[] @relation("Editor")
+  createdJobs  Job[] @relation("CreatedBy")
+
+  @@map("users")
+}
+
+model Job {
+  id       String    @id @default(cuid())
+  caseName String
+  duration Int
+  status   JobStatus @default(NEW)
+  location Location  @default(PHYSICAL)
+  city     String?
+
+  createdById String
+  createdBy   User   @relation("CreatedBy", fields: [createdById], references: [id])
+
+  reporterId String?
+  reporter   User?   @relation("Reporter", fields: [reporterId], references: [id])
+
+  editorId String?
+  editor   User?   @relation("Editor", fields: [editorId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("jobs")
+}
